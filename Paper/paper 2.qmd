@@ -1,0 +1,282 @@
+---
+title: "Crime Dynamics in San Francisco"
+subtitle: "Factors associated with predicting Neighborhood-Level Monthly Crime Counts"
+author: "Abhiram Bhokre"
+thanks: "Project repository available at: [https://github.com/abhirambhokre1408/Math_261A_Paper_2](https://github.com/abhirambhokre1408/Math_261A_Paper_2)."
+date: today
+date-format: long
+abstract: "This paper analyzes neighborhood-level determinants of monthly crime activity in San Francisco using police incident reports from 2023–2024. After converting the raw incident-level dataset into a neighborhood–month panel, I examine how prior-month crime levels, the share of violent offenses, and the share of evening-time offenses relate to total monthly crime counts. I estimate both a pooled OLS model and a neighborhood plus year/month fixed-effects model. The fixed-effects specification explains over 98% of within-neighborhood variation in crime levels and indicates that prior crime levels and violent offense composition are significant predictors of monthly crime. These results highlight the temporal persistence of criminal activity and the importance of offense composition in understanding short-term crime patterns."
+format: pdf
+bibliography: references.bib
+---
+
+```{r}
+#| include: false
+#| warning: false
+#| message: false
+
+library(tidyverse)
+library(palmerpenguins)
+library(dplyr)
+library(ggplot2)
+library(fixest)
+library(readr)
+```
+
+# Introduction
+Understanding short-term crime dynamics within urban neighborhoods is an important topic in policing strategy and public safety research. Rather than treating crime as a citywide aggregate, meaningful variation can be observed *within* cities across neighborhoods and across months. Measuring these fluctuations helps clarify how local conditions, routine activity patterns, and temporal trends shape incident levels.
+
+This project examines the research question:  
+**Which factors are associated with the number of police-reported crime incidents a San Francisco neighborhood experiences in a given month?**
+
+To address this, I construct a **neighborhood × month** panel dataset using incident-level reports from the San Francisco Police Department for 2023–2024. From the cleaned dataset, I derive three predictors that capture distinct aspects of short-term crime patterns:
+
+- **Lagged total incidents**, representing temporal persistence from the prior month.  
+- **Violent-crime share**, summarizing the relative concentration of violent offenses.  
+- **Evening-crime share**, reflecting how incidents are distributed across daily activity cycles.
+
+These variables provide complementary perspectives on whether monthly incident totals are shaped more by recent patterns, shifts in crime composition, or variation in the timing of incidents.
+
+The analysis proceeds by estimating two regression models: a **pooled OLS model**, which summarizes broad relationships across all neighborhoods, and a **neighborhood fixed-effects model**, which isolates month-to-month changes within each neighborhood while controlling for year and month patterns.
+
+The remainder of the paper is organized as follows.  
+**Data** describes the dataset construction and variable definitions; **Methods** outlines the statistical models; **Results** reports coefficient estimates and visual patterns; and **Discussion** interprets the findings and notes limitations and future directions.
+
+# Data
+The dataset used in this project is [*Police Department Incident Reports: 2018 to Present*](https://data.sfgov.org/Public-Safety/Police-Department-Incident-Reports-2018-to-Present/wg3w-h783 "Police Department Incident Reports: 2018 to Present") [@SFOpenDataCrime2025], which is published by San Francisco Police Department [@SFOpenDataCrime2025]. The raw dataset contains incident-level observations for all police-reported events in the city. Each row represents a single reported incident and includes information on the date and time of occurrence, incident category, location, the assigned neighborhood and various administrative codes.
+
+## Observational Units and Filtering
+The full dataset spans **2018 through 2025**, but the research question centers on recent neighborhood-level crime variation. To create a consistent time window and avoid distortions from incomplete reporting in earlier or future years, I restrict the data to **January 2023 through December 2024**.  
+This two-year window provides enough variation for month-to-month modeling while ensuring uniform reporting and stable geographic boundaries.
+
+Only incidents that contain a valid **Analysis Neighborhood** and a complete timestamp are retained. After filtering and cleaning, the dataset contains all police-reported incidents across roughly 40 neighborhoods over 24 months.
+
+## Construction of the Neighborhood–Month Panel
+To align with the modeling approach, incident-level data are aggregated to a **neighborhood × month** structure. Each row of the final panel dataset represents one neighborhood in one month and includes counts and summary measures derived from the underlying incidents.
+
+Although the raw incident dataset contains many descriptive fields (e.g., narrative text, intersections, subcategories, coordinates), most variables are either identifiers, sparse categorical labels, or require substantial preprocessing not compatible with a linear panel model. The three predictors used in this analysis—lagged total incidents, violent-share, and evening-share—were selected because they are interpretable, vary meaningfully month-to-month, and capture distinct mechanisms often studied in criminology: temporal persistence, changes in crime composition, and daily activity cycles. These variables provide a focused and theoretically grounded set of predictors without introducing high-dimensional noise from the many categorical or text fields in the dataset
+
+From the incident-level data, I construct several variables that are directly relevant to the regression models:
+
+### **Outcome Variable**
+- **total_incidents**:  
+  The total number of reported incidents in a neighborhood during a given month.  
+  This is the primary outcome variable.
+
+### **Predictors**
+- **lag1_total_incidents**:  
+  The number of incidents recorded in the same neighborhood in the previous month.  
+  This was created by sorting the data by neighborhood and time, then taking a one-period lag. It captures month-to-month persistence in crime levels.
+
+- **violent_share**  
+  The proportion of monthly incidents categorized as violent crime.  
+  Violent incidents were identified by matching SFPD categories such as:
+  *Assault*, *Robbery*, *Sex Offense*, *Homicide* and similar classifications.  
+  Computed as:  
+  $$
+  \text{violent\_share}_{n,t} = 
+  \frac{\text{violent incidents}_{n,t}}{\text{total incidents}_{n,t}}.
+  $$
+
+- **evening_share**  
+  The proportion of incidents occurring during evening hours.  
+  Evening is defined as **6:00 PM to 11:59 PM**, a period associated with increased social, commercial and nightlife activity.  
+  Computed as:  
+  $$
+  \text{evening\_share}_{n,t} =
+  \frac{\text{evening incidents}_{n,t}}{\text{total incidents}_{n,t}}.
+  $$
+
+- **YearFactor**:  
+  A categorical version of the year (2023 or 2024), used to absorb broad citywide patterns such as policy changes or seasonal shifts.
+
+- **MonthFactor**:  
+  A categorical month indicator used to model recurring seasonal patterns.
+
+- **NeighborhoodF**:  
+  A factor identifying each neighborhood, later used for fixed effects.
+
+After data cleaning and transformations, the resulting panel contains **943 neighborhood–month observations** across **41 neighborhoods** for **24 consecutive months**.
+
+## Data Patterns
+Before estimating regression models, I examined several descriptive patterns in the aggregated data:
+
+- The distribution of **monthly incident counts** is right-skewed, with most neighborhoods experiencing moderate crime levels and a smaller group showing consistently high volumes.
+- A scatterplot of **lagged vs. current incidents** shows a strong positive association, indicating that neighborhoods with high crime in one month tend to remain high the following month.
+- The **violent-crime share** varies meaningfully across neighborhoods and months, while remaining well below 50% in most cases.
+- Evening activity displays a consistent seasonal pattern, with increases during summer months.
+
+These patterns help motivate the modeling choices and provide context for the regression results discussed later in the paper.
+
+## Data Limitations and Potential Extensions
+
+Several limitations of the incident dataset should be noted. First, police-reported incidents do not capture all criminal activity, and reporting rates may vary across neighborhoods or time, introducing measurement differences unrelated to true crime levels. Second, certain fields in the raw data—such as geolocation or subcategory labels—contain occasional missingness or inconsistencies, which limits how finely crime types can be distinguished. Third, because the analysis focuses only on the 2023–2024 period, the dataset does not support longer-term trend analysis or structural changes occurring over multiple years. The dataset also omits factors known to influence crime, such as socioeconomic indicators, policing deployment, or mobility patterns. Future extensions could incorporate external sources like ACS neighborhood characteristics, 311 service-call data, or police activity logs to construct a richer set of explanatory variables.
+
+# Methods
+This analysis examines how monthly crime levels in San Francisco neighborhoods relate to short-term crime dynamics and changes in crime composition. Because the dataset contains repeated observations for each neighborhood across time, the modeling framework must accommodate both temporal dependence and systematic differences across neighborhoods. To address this structure, two regression models were estimated: a pooled ordinary least squares (OLS) model and a neighborhood fixed-effects model. The first provides a general benchmark across all neighborhoods, while the second isolates how crime patterns evolve *within* each neighborhood over time.
+
+## Model 1: Pooled OLS
+The pooled OLS model treats every neighborhood–month pair as an independent observation. It captures broad associations between crime levels and the selected predictors without controlling for persistent differences across neighborhoods.
+
+The model takes the form:
+
+$$
+\begin{aligned}
+\text{TotalIncidents}_{n,t}
+= \beta_0 
++ \beta_1\,\text{Lag1TotalIncidents}_{n,t-1}
++ \beta_2\,\text{ViolentShare}_{n,t}
++ \beta_3\,\text{EveningShare}_{n,t}
++ \varepsilon_{n,t}.
+\end{aligned}
+$$
+
+
+The key components are:
+
+- **Lag1TotalIncidents** measures short-run continuation of crime levels from the previous month.  
+- **ViolentShare** reflects how much of the month’s crime mix consists of violent offenses, which may correlate with heightened criminal activity or heightened reporting.  
+- **EveningShare** captures concentration of incidents during evening hours, when foot traffic and nightlife differ substantially from daytime patterns.  
+
+This model provides an interpretable baseline for understanding overall directional relationships.
+
+## Model 2: Neighborhood Fixed Effects
+Crime levels differ substantially across neighborhoods due to long-standing factors such as population density, local institutions, commercial activity, and built environment. These characteristics do not change month-to-month but exert a strong, persistent influence on crime levels. The fixed-effects model accounts for these by assigning each neighborhood its own intercept.
+
+The model is:
+
+$$
+\begin{aligned}
+\text{TotalIncidents}_{n,t} =\;& 
+\beta_1\,\text{Lag1TotalIncidents}_{n,t-1}
++ \beta_2\,\text{ViolentShare}_{n,t} \\
+&+ \beta_3\,\text{EveningShare}_{n,t}
++ \gamma_{\text{Year}(t)}
++ \delta_{\text{Month}(t)}
++ \alpha_n
++ \varepsilon_{n,t}.
+\end{aligned}
+$$
+
+
+Here:
+
+- $\alpha_n$ represents the neighborhood-specific baseline crime tendency.  
+- $\gamma_{\text{Year}(t)}$ captures broad changes between 2023 and 2024.  
+- $\delta_{\text{Month}(t)}$ controls for recurring seasonal or monthly patterns.  
+
+By comparing each neighborhood to itself over time, the fixed-effects approach isolates how shifts in crime mix and time-of-day activity correspond to changes in monthly incident totals, independent of neighborhood-specific characteristics that remain stable across time.
+
+## Assumptions
+Both models rely on standard regression assumptions:
+
+1. **Linear relationships** between predictors and expected incident counts.  
+2. **No perfect collinearity** among predictors.  
+3. **Mean-zero error terms**, conditional on the predictors and fixed effects.  
+4. **Independence across neighborhoods**, recognizing that within-neighborhood correlation is handled using fixed effects and appropriate error structure.  
+5. **Time-invariant controls absorbed by fixed effects** in the second model.  
+
+These assumptions are consistent with the dataset structure and the exploratory patterns observed.
+
+## Model Evaluation
+
+The pooled OLS model serves as a baseline by showing overall associations across neighborhoods. The fixed-effects model is better suited for inference on temporal dynamics because it removes structural differences between neighborhoods and isolates within-neighborhood variation.
+
+Model evaluation involved examining:
+
+- coefficient magnitudes and signs,  
+- significance patterns,  
+- residual behavior,  
+- and improvements in explanatory power from Model 1 to Model 2.
+
+The lagged crime predictor behaved consistently across both models, while violent-crime share became more informative after accounting for neighborhood heterogeneity.
+
+## Software
+All computations were performed in **R** [@RCoreTeam2025], using:
+
+- `dplyr` for data transformation [@WickhamEtAl2023],  
+- `ggplot2` for plotting [@Wickham2016],  
+- `fixest` for fixed-effects regression [@Berge2023],  
+- `readr` for data import[@WickhamHesterBryan2024].
+
+These tools support efficient panel-data workflows and allow clear comparison between pooled and fixed-effects specifications.
+
+# Results
+The goal of this analysis is to understand how short-term crime dynamics and changes in crime composition relate to monthly incident totals across San Francisco neighborhoods. To evaluate these relationships, I estimated two models: a pooled OLS regression and a neighborhood fixed-effects regression that includes year and month controls. The fixed-effects model is emphasized because it accounts for persistent differences across neighborhoods.
+
+I examined residual plots and compared R², adjusted R², and within-R² across models to assess fit. The fixed-effects model substantially improved within-neighborhood explanatory power, motivating its use for primary interpretation.
+
+## Regression Estimates
+Table reports the key coefficient estimates from the fixed-effects model.
+
+| Parameter            | Estimate | StdError | t_value | p_value |
+|----------------------|----------|----------|---------|---------|
+| Lag1TotalIncidents   | 0.523    | 0.029    | 18.03   | <0.001  |
+| ViolentShare         | -58.23   | 28.71    | -2.03   | 0.043   |
+| EveningShare         | -1.71    | 14.39    | -0.12   | 0.905   |
+
+
+## Interpretation of Estimates
+1. **Lag1TotalIncidents** shows a strong positive association with current-month crime, indicating short-term persistence in incident volumes within neighborhoods.
+2. **ViolentShare** is negative and statistically significant. Neighborhood-months with a larger fraction of violent incidents tend to show slightly lower overall incident totals, reflecting how shifts in crime composition correspond to changes in total activity.
+3. **EveningShare** is small and not statistically significant. While evening hours account for a substantial portion of crime, month-to-month variation in this concentration does not meaningfully alter total monthly crime.
+
+## Comparison to the Pooled OLS Model
+The pooled OLS model produces larger coefficients for the lag predictor and weaker effects for the crime-share variables. This contrast highlights the importance of accounting for neighborhood-specific baseline crime levels, which remain constant across time and are absorbed by the fixed effects.
+
+## Visual Summary of Key Patterns
+The figure below provides a four-panel overview of the main empirical patterns: crime persistence, compositional relationships, and temporal structure.
+```{r}
+#| echo: false
+#| label: fig-fourpanel
+#| fig-cap: "his figure summarizes the main empirical patterns in the dataset. Panel 1 shows the right-skewed distribution of monthly incidents. Panel 2 demonstrates strong crime persistence, Panel 3 shows the relationship between violent-share and total incidents, and Panel 4 displays the seasonal pattern across months."
+#| fig-align: center
+#| out-width: 75%
+
+knitr::include_graphics("Paper/incidents_four_panel.png")
+```
+
+## Interpretation of the Four Panels
+1. *Panel 1 — Distribution of Total Monthly Incidents:*
+The distribution is right-skewed, indicating that most neighborhood-months experience moderate crime levels, while a smaller number show much higher totals.
+2. *Panel 2 — Lag Relationship:*
+The positive trend between prior-month and current-month incidents reflects the strong month-to-month continuity captured in the regression.
+3. *Panel 3 — Violent-Share vs Total Incidents:*
+Neighborhood-months with a higher proportion of violent incidents tend to have lower overall incident counts, consistent with the negative coefficient on violent share.
+4. *Panel 4 — Monthly Pattern Across 2023–2024:*
+Average incident counts vary modestly across the calendar year, which supports including month fixed effects in the regression model.
+
+## Insights on the Research Question
+The analysis yields three key insights:
+
+1. Crime levels display strong short-term persistence, with prior-month totals serving as a meaningful predictor.
+2. Changes in crime composition matter, as higher violent shares correspond to lower overall crime levels within neighborhoods.
+3. Time-of-day concentration exhibits limited explanatory power, with evening-share variation providing little predictive insight once fixed effects are included.
+
+These results directly address the research question by showing how month-to-month continuity and changes in crime composition contribute to neighborhood incident totals.
+
+# Discussion
+This project analyzed which factors are associated with monthly crime levels across San Francisco neighborhoods. Using incident-level police data, I constructed a neighborhood–month panel for 2023–2024 and fit two regression models: a pooled OLS specification and a neighborhood fixed-effects model. This structure made it possible to evaluate both overall differences across neighborhoods and month-to-month variation within the same neighborhood.
+
+The results show that short-term temporal continuity plays a central role in explaining crime levels. The lagged incident count is strongly and positively associated with current-month incidents, indicating that neighborhoods with higher activity in one month tend to remain higher in the next. This gradual adjustment aligns with the idea that local conditions, mobility patterns, and policing environments typically evolve incrementally rather than shifting abruptly.
+
+Crime composition also provides useful information. The negative coefficient on violent-incident share suggests that months with a slightly larger proportion of violent incidents tend to correspond to somewhat lower overall incident totals. Since violent incidents are a relatively small subset of reported crime, increases in their share often reflect a redistribution across categories rather than a broad increase in activity, making this a meaningful but moderate predictor.
+
+In contrast, the proportion of evening incidents shows limited explanatory power once neighborhood fixed effects are introduced. Although a substantial amount of crime occurs during evening hours, its relative share remains fairly stable within neighborhoods across months, which explains why it contributes little to predicting total incidents after controlling for persistent neighborhood characteristics.
+
+The fixed-effects model highlights the influence of neighborhood traits that do not change over the study period—such as land use patterns, commercial density, or long-standing demographic structure. Accounting for these characteristics improves model fit and yields more reliable estimates of the time-varying predictors.
+
+Several limitations should be noted. The analysis uses reported incidents, which may be influenced by reporting behavior rather than underlying crime alone. The predictors represent only a subset of factors that can shape short-term crime variation, and unobserved month-to-month influences remain possible. Finally, the relatively short two-year window limits the ability to explore longer-term shifts or seasonal effects.
+
+Future work could incorporate additional predictors—such as economic indicators, enforcement metrics, or mobility data—and extend the dataset across more years. Spatial analyses, including spillover effects between adjacent neighborhoods, may also help clarify how crime dynamics propagate across the city.
+
+Overall, the findings suggest that monthly crime variation is shaped both by temporal persistence and by small changes in crime composition. These results provide a structured basis for understanding short-term neighborhood-level crime patterns and offer a foundation for more detailed modeling in future research.
+
+
+
+
+
+
+\newpage
+
+# References
