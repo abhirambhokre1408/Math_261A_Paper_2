@@ -98,9 +98,7 @@ This project uses two regression models to examine how monthly crime levels vary
 
 ---
 
-### **1. Pooled Ordinary Least Squares (OLS) Model**
-
-The pooled model estimates overall associations across all neighborhoods:
+### 1. Pooled Ordinary Least Squares (OLS) Model
 
 ```math
 \text{TotalIncidents}_{n,t}
@@ -109,19 +107,20 @@ The pooled model estimates overall associations across all neighborhoods:
 + \beta_2\,\text{ViolentShare}_{n,t}
 + \beta_3\,\text{EveningShare}_{n,t}
 + \varepsilon_{n,t}
+```
 
-Where:
+**Where:**
 
-TotalIncidents_{n,t} — total incidents in neighborhood n during month t  
-Lag1TotalIncidents_{n,t-1} — previous month's total incidents  
-ViolentShare_{n,t} — share of monthly incidents classified as violent  
-EveningShare_{n,t} — proportion of incidents occurring during evening hours  
-beta_0, beta_1, beta_2, beta_3 — coefficients to be estimated  
-epsilon_{n,t} — error term  
+- `TotalIncidents_{n,t}` — total incidents in neighborhood *n* during month *t*  
+- `Lag1TotalIncidents_{n,t-1}` — previous month's total  
+- `ViolentShare_{n,t}` — share of violent incidents  
+- `EveningShare_{n,t}` — share occurring in evening hours  
+- `\beta_0, \beta_1, \beta_2, \beta_3` — coefficients  
+- `\varepsilon_{n,t}` — error term  
+
+---
 
 ### 2. Neighborhood Fixed-Effects Model
-
-The fixed-effects specification is:
 
 ```math
 \text{TotalIncidents}_{n,t}
@@ -131,22 +130,13 @@ The fixed-effects specification is:
 + \alpha_n
 + \gamma_t
 + \varepsilon_{n,t}
+```
 
-Where:
+**Where:**
 
-alpha_n — neighborhood fixed effect (time-invariant characteristics)
-
-gamma_t — year–month effects capturing citywide temporal shifts
-
-Remaining terms are defined as in the pooled OLS model:
-    TotalIncidents_{n,t}
-    Lag1TotalIncidents_{n,t-1}
-    ViolentShare_{n,t}
-    EveningShare_{n,t}
-    beta_1, beta_2, beta_3
-    epsilon_{n,t}
-
-
+- `\alpha_n` — neighborhood fixed effect  
+- `\gamma_t` — month-level effect  
+- remaining variables as defined above  
 
 ---
 
